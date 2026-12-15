@@ -7,6 +7,7 @@ package procutil
 
 import (
 	"flag"
+	"runtime"
 	"testing"
 	"time"
 
@@ -555,4 +556,21 @@ func benchmarkWithoutCache(b *testing.B) {
 		}
 	}
 	avoidOptimization = r
+}
+
+func TestScrubProcessCommandArguments(t *testing.T) {
+	for i, tt := range []struct{ cmdline, linux, joined []string }{
+		{[]string{"agent --password my pass"}, []string{"agent", "--password", "********", "pass"}, []string{"agent", "--password", "********", "pass"}},
+		{[]string{"agent", "--password=my pass"}, []string{"agent", "--password=********"}, []string{"agent", "--password=********", "pass"}},
+		{[]string{"agent", "--password", "my pass"}, []string{"agent", "--password", "********"}, []string{"agent", "--password", "********", "pass"}},
+	} {
+		p := &Process{Pid: int32(i + 1), Cmdline: tt.cmdline, Stats: &Stats{CreateTime: 1}}
+		want := tt.joined
+		if runtime.GOOS == "linux" {
+			want = tt.linux
+		}
+		assert.Equal(t, want, NewDefaultDataScrubber().ScrubProcessCommand(p), "ScrubProcessCommand(%q)", tt.cmdline)
+		got, _ := NewDefaultDataScrubber().ScrubCommand(tt.cmdline)
+		assert.Equal(t, tt.joined, got, "ScrubCommand(%q)", tt.cmdline)
+	}
 }
