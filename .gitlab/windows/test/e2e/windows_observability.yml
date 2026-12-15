@@ -97,6 +97,45 @@ new-e2e-cws-windows:
   allow_failure: true
   retry: !reference [.retry_only_infra_failure, retry]
 
+new-e2e-sbom-host-windows:
+  extends: .new_e2e_template
+  rules:
+    - !reference [.on_sbom_or_e2e_changes]
+    - !reference [.manual]
+  needs:
+    - !reference [.needs_new_e2e_template]
+    - windows_msi_and_bosh_zip_x64-a7
+  variables:
+    TARGETS: ./tests/sbom
+    TEAM: csm-threats-agent
+    EXTRA_PARAMS: --run "TestSBOMHostWindowsSuite$"
+
+new-e2e-sbom-host-windows-vulnerabilities:
+  extends: .new_e2e_template
+  rules:
+    - !reference [.except_disable_e2e_tests]
+    - !reference [.except_light_pipeline]
+    - !reference [.on_deploy]
+    - if: $RUN_E2E_TESTS == "on"
+      when: on_success
+    - !reference [.on_main_manual]
+    - changes:
+        paths:
+          - pkg/sbom/collectors/host/host_wmi*.go
+          - test/new-e2e/tests/sbom/host_win_test.go
+        compare_to: $COMPARE_TO_BRANCH
+    - !reference [.manual]
+  needs:
+    - !reference [.needs_new_e2e_template]
+    - windows_msi_and_bosh_zip_x64-a7
+  variables:
+    TARGETS: ./tests/sbom
+    TEAM: csm-threats-agent
+    EXTRA_PARAMS: --run "TestSBOMHostWindowsVulnerabilitiesSuite$"
+    SHOULD_RUN_IN_FLAKES_FINDER: "false"
+  # The suite reads the findings of the live vulnerability backend.
+  allow_failure: true
+
 new-e2e-process-windows:
   extends: .new_e2e_template
   needs:
