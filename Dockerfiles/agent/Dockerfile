@@ -260,7 +260,7 @@ EXPOSE 8125/udp 8126/tcp
 HEALTHCHECK --interval=30s --timeout=5s --retries=2 \
   CMD ["/probe.sh"]
 
-# Leave following directories RW for Docker --read-only (Kubernetes readOnlyRootFilesystem requires explicit mounts)
+# Leave following directories RW for Docker --read-only and Kubernetes readOnlyRootFilesystem
 VOLUME ["/var/run/s6", "/var/run/datadog-procmgrd", "/opt/datadog-agent/run", "/var/log/datadog"]
 
 # Ensure the glibc doesn't try to call syscalls that may not be supported
