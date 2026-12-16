@@ -30,6 +30,8 @@ const (
 	keyReasons     = "reasons"
 	keyStartedAt   = "started_at"
 	keyLastDropAt  = "last_drop_at"
+	keyImpact      = "impact"
+	keyEndpoints   = "endpoints"
 )
 
 const (
@@ -38,8 +40,6 @@ const (
 	// maxEndpoints bounds the hosts named per reason. Endpoints are configured by
 	// hand, so more than this is unusual.
 	maxEndpoints = 5
-	// A hostname is at most 253 characters.
-	maxHostLen = 253
 )
 
 // reasonOrder is every DropReason, likeliest and cheapest fix first. Remediation
@@ -65,8 +65,16 @@ type facts struct {
 	MainLogs, MainBytes int64
 	// Copies lost at additional, best-effort or failover endpoints.
 	CopyLogs, CopyBytes int64
-	SourceCount         int
-	TopSources          []sourceLoss
+	// Distinct source names, which is what "from N sources" counts. TopSources
+	// lists source/service pairs.
+	SourceCount int
+	// Overflow is set when sources past the tracker's cap folded into one key, so
+	// SourceCount is a lower bound.
+	Overflow bool
+	// CountsWindowed is set when an incident outlasted a day and its totals
+	// restarted: the counts then cover the last 24 hours, not the whole incident.
+	CountsWindowed bool
+	TopSources     []sourceLoss
 
 	// Reasons seen, in reasonOrder; topReason lost the most logs.
 	Reasons   []logsmetrics.DropReason
@@ -78,6 +86,9 @@ type facts struct {
 	MainSpanByReason map[logsmetrics.DropReason]time.Duration
 	// Hosts each reason was seen at. Absent or empty when it happened before sending.
 	Endpoints map[logsmetrics.DropReason][]string
+	// Reasons seen at an Observability Pipelines Worker endpoint, whose fix is in
+	// the Worker rather than in a Datadog API key or intake limit.
+	OPW map[logsmetrics.DropReason]bool
 
 	// When the earliest ongoing incident started, and the most recent drop.
 	StartedAt  time.Time
@@ -87,6 +98,7 @@ type facts struct {
 func summarize(drops []logsmetrics.DroppedLogsSummary) facts {
 	f := facts{
 		Endpoints:        map[logsmetrics.DropReason][]string{},
+		OPW:              map[logsmetrics.DropReason]bool{},
 		MainByReason:     map[logsmetrics.DropReason]int64{},
 		MainSpanByReason: map[logsmetrics.DropReason]time.Duration{},
 	}
@@ -99,7 +111,7 @@ func summarize(drops []logsmetrics.DroppedLogsSummary) facts {
 	hosts := map[logsmetrics.DropReason]map[string]struct{}{}
 
 	for _, d := range drops {
-		if d.Target.Main {
+		if d.Target.Main() {
 			f.MainLogs += d.Logs
 			f.MainBytes += d.Bytes
 		} else {
@@ -108,9 +120,18 @@ func summarize(drops []logsmetrics.DroppedLogsSummary) facts {
 		}
 		bySource[origin{d.Source, d.Service}] += d.Logs
 		sources[d.Source] = struct{}{}
+		if d.Source == logsmetrics.OverflowLabel {
+			f.Overflow = true
+		}
+		if d.CountsSince.After(d.StartedAt) {
+			f.CountsWindowed = true
+		}
+		if d.Target.OPW {
+			f.OPW[d.Reason] = true
+		}
 		rl := byReason[d.Reason]
 		rl.all += d.Logs
-		if d.Target.Main {
+		if d.Target.Main() {
 			rl.main += d.Logs
 			if span := d.LastDropAt.Sub(d.StartedAt); span > f.MainSpanByReason[d.Reason] {
 				f.MainSpanByReason[d.Reason] = span
@@ -197,10 +218,14 @@ func parseFacts(ctx map[string]string) facts {
 		CopyLogs:     max(raw.CopyLogs, 0),
 		CopyBytes:    max(raw.CopyBytes, 0),
 		SourceCount:  max(raw.SourceCount, 0),
+		Overflow:     raw.Overflow,
 		Endpoints:    map[logsmetrics.DropReason][]string{},
+		OPW:          map[logsmetrics.DropReason]bool{},
 		MainByReason: map[logsmetrics.DropReason]int64{},
 		StartedAt:    raw.StartedAt,
 		LastDropAt:   raw.LastDropAt,
+
+		CountsWindowed: raw.CountsWindowed,
 
 		MainSpanByReason: map[logsmetrics.DropReason]time.Duration{},
 	}
@@ -223,8 +248,11 @@ func parseFacts(ctx map[string]string) facts {
 				f.MainSpanByReason[r] = span
 			}
 		}
+		if raw.OPW[r] {
+			f.OPW[r] = true
+		}
 		for _, h := range raw.Endpoints[r][:min(len(raw.Endpoints[r]), maxEndpoints)] {
-			f.Endpoints[r] = append(f.Endpoints[r], logsissue.SanitizeTo(h, maxHostLen))
+			f.Endpoints[r] = append(f.Endpoints[r], logsissue.SanitizeTo(h, logsmetrics.DroppedLogsMaxHostLen))
 		}
 	}
 	if slices.Contains(f.Reasons, raw.TopReason) {

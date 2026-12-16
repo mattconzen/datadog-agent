@@ -23,8 +23,8 @@ var reasonPhrases = map[logsmetrics.DropReason]string{
 	logsmetrics.DropReasonTooLarge:     "payloads or single log lines were too large (HTTP 413)",
 	logsmetrics.DropReasonMalformed:    "the intake or a proxy rejected payloads as a bad request (HTTP 400)",
 	logsmetrics.DropReasonBufferFull:   "an endpoint fell behind and its buffer filled",
-	logsmetrics.DropReasonSendFailed:   "sends to a best-effort endpoint failed",
-	logsmetrics.DropReasonEncodeFailed: "the Agent could not serialize or compress a batch of logs",
+	logsmetrics.DropReasonSendFailed:   "sends to an endpoint failed and were not retried",
+	logsmetrics.DropReasonEncodeFailed: "the Agent could not encode or compress logs",
 }
 
 // reasonLabels name the top reason at the end of the title, short enough for a
@@ -34,7 +34,7 @@ var reasonLabels = map[logsmetrics.DropReason]string{
 	logsmetrics.DropReasonTooLarge:     "Payload too large (HTTP 413)",
 	logsmetrics.DropReasonMalformed:    "Bad request (HTTP 400)",
 	logsmetrics.DropReasonBufferFull:   "Endpoint fell behind (buffer full)",
-	logsmetrics.DropReasonSendFailed:   "Best-effort send failed",
+	logsmetrics.DropReasonSendFailed:   "Send failed, not retried",
 	logsmetrics.DropReasonEncodeFailed: "Agent could not encode logs",
 }
 
@@ -55,7 +55,7 @@ func (LogsDroppedIssue) BuildIssue(ctx map[string]string) (*healthplatform.Issue
 	// Flat on purpose: Fleet renders scalars as rows and string lists as tags, and
 	// drops lists of objects.
 	extra, err := structpb.NewStruct(map[string]any{
-		"impact":       f.impact(),
+		keyImpact:      f.impact(),
 		keyMainLogs:    f.MainLogs,
 		keyMainBytes:   f.MainBytes,
 		keyCopyLogs:    f.CopyLogs,
@@ -63,7 +63,7 @@ func (LogsDroppedIssue) BuildIssue(ctx map[string]string) (*healthplatform.Issue
 		keySourceCount: f.SourceCount,
 		keyTopSources:  stringsAsExtra(f.sourceLabels(true)),
 		keyReasons:     stringsAsExtra(reasonNames(f.Reasons)),
-		"endpoints":    stringsAsExtra(f.allEndpoints()),
+		keyEndpoints:   stringsAsExtra(f.allEndpoints()),
 		keyStartedAt:   startedAt,
 		keyLastDropAt:  lastDropAt,
 	})
@@ -113,29 +113,51 @@ func (f facts) severity() healthplatform.IssueSeverity {
 // none, the copies other endpoints lost.
 func (f facts) headline() (logs, bytes int64, noun string) {
 	if f.MainLogs > 0 {
-		return f.MainLogs, f.MainBytes, plural(f.MainLogs, "log", "logs")
+		return f.MainLogs, f.MainBytes, logsissue.Pluralize(f.MainLogs, "log")
 	}
-	return f.CopyLogs, f.CopyBytes, plural(f.CopyLogs, "log bound for an additional endpoint", "logs bound for an additional endpoint")
+	// "another endpoint": MRF and OPW copies are not additional_endpoints entries.
+	return f.CopyLogs, f.CopyBytes, logsissue.Pluralize(f.CopyLogs, "log") + " bound for another endpoint"
 }
 
 // title says what was lost, from where, and the top reason.
 func (f facts) title() string {
 	logs, bytes, noun := f.headline()
-	title := fmt.Sprintf("Dropped %s %s (%s) from %s",
-		logsissue.HumanizeCount(logs), noun, logsissue.HumanizeBytes(bytes), f.scope())
-	if label, ok := reasonLabels[f.TopReason]; ok {
+	title := fmt.Sprintf("Dropped %s %s (%s)%s from %s",
+		logsissue.HumanizeCount(logs), noun, logsissue.HumanizeBytes(bytes), f.window(), f.scope())
+	if label := f.topLabel(); label != "" {
 		title += ": " + label
 	}
 	return title
 }
 
-// scope names the one source and service when they are the whole loss.
+// topLabel names the top reason. A too_large loss seen at no endpoint was a line
+// larger than a whole batch, dropped before any request was sent.
+func (f facts) topLabel() string {
+	if f.TopReason == logsmetrics.DropReasonTooLarge && len(f.Endpoints[logsmetrics.DropReasonTooLarge]) == 0 {
+		return "Log line larger than a batch"
+	}
+	return reasonLabels[f.TopReason]
+}
+
+// window says what the counts cover once an incident outlasted a day.
+func (f facts) window() string {
+	if f.CountsWindowed {
+		return " in the last 24 hours"
+	}
+	return ""
+}
+
+// scope names the one source and service when they are the whole loss. With the
+// overflow key present, the count is a lower bound.
 func (f facts) scope() string {
+	n := int64(f.SourceCount)
+	if f.Overflow {
+		return fmt.Sprintf("at least %d %s", n, logsissue.Pluralize(n, "source"))
+	}
 	if f.SourceCount == 1 && len(f.TopSources) == 1 {
 		s := f.TopSources[0]
 		return fmt.Sprintf("source %q (service %q)", s.Source, s.Service)
 	}
-	n := int64(f.SourceCount)
 	return fmt.Sprintf("%d %s", n, logsissue.Pluralize(n, "source"))
 }
 
@@ -157,7 +179,7 @@ func (f facts) description() string {
 		sentences = append(sentences, "Most affected: "+strings.Join(labels, ", ")+".")
 	}
 	if f.MainLogs == 0 {
-		sentences = append(sentences, "The main endpoint still received these logs; only copies bound for other endpoints were lost.")
+		sentences = append(sentences, "No drops were recorded at the main endpoint; only copies bound for other endpoints were lost.")
 	}
 	return strings.Join(sentences, " ")
 }
@@ -173,7 +195,7 @@ func (f facts) impact() string {
 	if len(f.TopSources) > len(names) {
 		from += " and others"
 	}
-	line := fmt.Sprintf("Lost %s %s", logsissue.HumanizeCount(logs), noun)
+	line := fmt.Sprintf("Lost %s %s%s", logsissue.HumanizeCount(logs), noun, f.window())
 	if from != "" {
 		line += " from " + from
 	}
@@ -181,7 +203,7 @@ func (f facts) impact() string {
 		line += ": " + phrase
 	}
 	if f.MainLogs == 0 {
-		return line + ". The main endpoint was not affected."
+		return line + ". No drops were recorded at the main endpoint."
 	}
 	return line + "."
 }
@@ -192,7 +214,7 @@ func (f facts) sourceLabels(long bool) []string {
 	for _, s := range f.TopSources {
 		label := fmt.Sprintf("%s/%s: %s", s.Source, s.Service, logsissue.HumanizeCount(s.Logs))
 		if long {
-			label += " " + plural(s.Logs, "log", "logs")
+			label += " " + logsissue.Pluralize(s.Logs, "log")
 		}
 		labels = append(labels, label)
 	}
@@ -235,11 +257,4 @@ func formatTime(t time.Time) string {
 		return logsissue.Unknown
 	}
 	return t.UTC().Format(time.RFC3339)
-}
-
-func plural(n int64, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }
