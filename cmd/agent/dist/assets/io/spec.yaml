@@ -43,9 +43,10 @@ files:
         example: false
         default: false
       description: |
-        Linux only. Set this to `true` to also send, for every device, the
-        read_ahead_kb, optimal_io_size, max_sectors_kb and nr_requests values
-        from /sys/block/<DEVICE>/queue/ as `system.io.queue.<NAME>` gauges.
+        Linux only. Set this to `true` to also send the read_ahead_kb,
+        optimal_io_size, max_sectors_kb and nr_requests values from
+        /sys/block/<DEVICE>/queue/ as `system.io.queue.<NAME>` gauges. Devices
+        without that directory, such as partitions, are skipped.
   - template: instances
     options:
     - name: tags
