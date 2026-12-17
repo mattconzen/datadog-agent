@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -123,6 +124,9 @@ func TestIoStatsOverflow(t *testing.T) {
 }
 
 func TestIoStatsQueueMetrics(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("queue metrics are only collected on Linux")
+	}
 	sysDir := t.TempDir()
 	queueDir := filepath.Join(sysDir, "block", "sda", "queue")
 	require.NoError(t, os.MkdirAll(queueDir, 0o755))

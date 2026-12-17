@@ -8,11 +8,11 @@
 package io
 
 import (
-	"cmp"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +23,7 @@ import (
 	"github.com/DataDog/datadog-agent/comp/core/autodiscovery/integration"
 	"github.com/DataDog/datadog-agent/pkg/aggregator/sender"
 	core "github.com/DataDog/datadog-agent/pkg/collector/corechecks"
+	"github.com/DataDog/datadog-agent/pkg/util/kernel"
 	"github.com/DataDog/datadog-agent/pkg/util/log"
 )
 
@@ -113,7 +114,7 @@ func (c *IOCheck) nixIO() error {
 		sender.Rate("system.io.rrqm_s", float64(ioStats.MergedReadCount), "", tags)
 		sender.Rate("system.io.wrqm_s", float64(ioStats.MergedWriteCount), "", tags)
 
-		if c.collectQueueMetrics {
+		if c.collectQueueMetrics && runtime.GOOS == "linux" {
 			sendQueueMetrics(sender, device, tags)
 		}
 
@@ -202,7 +203,7 @@ func (c *IOCheck) nixIO() error {
 }
 
 func sendQueueMetrics(s sender.Sender, device string, tags []string) {
-	queueDir := filepath.Join(cmp.Or(os.Getenv("HOST_SYS"), "/sys"), "block", device, "queue")
+	queueDir := filepath.Join(kernel.SysFSRoot(), "block", device, "queue")
 	for _, name := range queueMetrics {
 		raw, err := os.ReadFile(filepath.Join(queueDir, name))
 		if err != nil {
