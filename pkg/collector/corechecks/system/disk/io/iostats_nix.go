@@ -23,7 +23,6 @@ import (
 	"github.com/DataDog/datadog-agent/comp/core/autodiscovery/integration"
 	"github.com/DataDog/datadog-agent/pkg/aggregator/sender"
 	core "github.com/DataDog/datadog-agent/pkg/collector/corechecks"
-	"github.com/DataDog/datadog-agent/pkg/util/kernel"
 	"github.com/DataDog/datadog-agent/pkg/util/log"
 )
 
@@ -203,7 +202,11 @@ func (c *IOCheck) nixIO() error {
 }
 
 func sendQueueMetrics(s sender.Sender, device string, tags []string) {
-	queueDir := filepath.Join(kernel.SysFSRoot(), "block", device, "queue")
+	sysRoot := os.Getenv("HOST_SYS")
+	if sysRoot == "" {
+		sysRoot = "/sys"
+	}
+	queueDir := filepath.Join(sysRoot, "block", device, "queue")
 	for _, name := range queueMetrics {
 		raw, err := os.ReadFile(filepath.Join(queueDir, name))
 		if err != nil {

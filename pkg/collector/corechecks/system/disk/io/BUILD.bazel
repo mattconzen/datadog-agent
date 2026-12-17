@@ -20,77 +20,62 @@ go_library(
         "@in_yaml_go_yaml_v3//:yaml",
     ] + select({
         "@rules_go//go/platform:aix": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:android": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:darwin": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:dragonfly": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:freebsd": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:illumos": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:ios": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:js": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:linux": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:netbsd": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:openbsd": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:osx": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:plan9": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:qnx": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
         "@rules_go//go/platform:solaris": [
-            "//pkg/util/kernel",
             "@com_github_shirou_gopsutil_v4//disk",
             "@com_github_shirou_gopsutil_v4//mem",
         ],
