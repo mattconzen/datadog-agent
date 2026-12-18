@@ -389,7 +389,7 @@ properties:
           threshold:
             node_type: setting
             type: integer
-            default: 60
+            default: 50
       connect:
         node_type: section
         type: object
@@ -405,11 +405,15 @@ properties:
           threshold:
             node_type: setting
             type: integer
-            default: 40
+            default: 50
       dynamic:
         node_type: section
         type: object
         properties:
+          boost_factor:
+            node_type: setting
+            type: integer
+            default: 5
           enabled:
             node_type: setting
             type: boolean
@@ -429,7 +433,7 @@ properties:
           threshold:
             node_type: setting
             type: integer
-            default: 80
+            default: 50
   event_server:
     node_type: section
     type: object
