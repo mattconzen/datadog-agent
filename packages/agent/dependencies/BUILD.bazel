@@ -129,10 +129,18 @@ package_licenses(
 )
 
 # Temporary during migration, to call from omnibus build.
+# Ships the license payloads alongside the files: the per-dependency license
+# files (:license_files), the project LICENSE (//packages/agent:project_license)
+# and the standard THIRD-PARTY-* texts, replacing what omnibus' Licensing
+# machinery used to install (see skip_licensing in
+# omnibus/config/projects/agent.rb).
 pkg_install(
     name = "install",
     srcs = [
         ":all_files",
+        ":license_files",
+        "//packages:third_party_license_texts",
+        "//packages/agent:project_license",
     ],
     destdir_flag = "//:install_dir",
 )
