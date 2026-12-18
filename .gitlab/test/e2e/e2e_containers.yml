@@ -89,7 +89,7 @@ new-e2e-containers-k8s-latest:
     TARGETS: ./tests/containers
     TEAM: container-integrations
     ON_NIGHTLY_FIPS: "true"
-    EXTRA_PARAMS: "--run TestKindSuite -c ddinfra:kubernetesVersion=v1.37.3@sha256:6d9db54eb3dd4c539ec7fa6791c1b31e1b2a043a29127a4ab0ca46baed57c214"
+    EXTRA_PARAMS: "--run TestKindSuite -c ddinfra:kubernetesVersion=v1.38.0@sha256:dbbd9f9e6c3852f4b59220fd78b63c65a1f560ae5698f3b9f166fe2fb479ee3c"
 
 new-e2e-containers-k8s-rc-latest:
   extends:
