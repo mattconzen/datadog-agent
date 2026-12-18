@@ -4464,7 +4464,7 @@
         {
           "importpath": "github.com/docker/cli",
           "sha256": "c43f3501c5704f110a12749dbcfb94f7c7a5b0d5fd5facb978626d31ce0cb821",
-          "version": "v29.10.1+incompatible"
+          "version": "v29.10.2+incompatible"
         },
         {
           "importpath": "github.com/docker/docker",
